@@ -4,18 +4,33 @@
 `sqlcl-run` は、Oracle SQLclを非対話的に安全に実行するためのラッパースクリプトです。
 1コマンドでデータベースへの接続→SQL実行→結果取得→切断を完結できます。
 
+**クロスプラットフォーム対応**: macOS と Windows の両方で動作します。
+
 ## 主な特徴
-- ✅ **セキュア**: パスワードはmacOS Keychainで管理
+- ✅ **セキュア**: パスワードはmacOS Keychain / Windows Credential Managerで管理
 - ✅ **シンプル**: 1コマンドで完結、対話不要
 - ✅ **安全**: バインド変数でSQLインジェクション防止
 - ✅ **機械可読**: JSON/CSV形式で出力
 - ✅ **自動化対応**: CI/CD、スクリプト連携が容易
 - ✅ **Cursor連携**: AIエージェントからのデータベース操作
+- ✅ **クロスプラットフォーム**: macOS (bash) / Windows (PowerShell)
 
 ## インストール
 
+### プラットフォーム別ガイド
+
+#### 📘 macOS / Linux ユーザー
+→ [macOS インストール手順](#macos-インストール手順)
+
+#### 📗 Windows ユーザー
+→ [Windows インストール手順](#windows-インストール手順)
+
+---
+
+## macOS インストール手順
+
 ### 前提条件
-- macOS
+- macOS または Linux
 - Oracle SQLcl がインストール済み
 - bash シェル
 
@@ -71,27 +86,97 @@
      --format json
    ```
 
+---
+
+## Windows インストール手順
+
+### 前提条件
+- Windows 10/11 または Windows Server 2016以降
+- PowerShell 5.1 以降
+- Oracle SQLcl がインストール済み
+
+### インストール手順
+
+1. **PowerShellの実行ポリシーを設定**
+   ```powershell
+   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+   ```
+
+2. **このディレクトリに移動**
+   ```powershell
+   cd C:\path\to\sqlcl-run
+   ```
+
+3. **インストールスクリプトを実行**
+   ```powershell
+   .\install.ps1
+   ```
+
+4. **PowerShellを再起動**して設定を反映
+
+5. **データベース接続設定**
+
+   #### 5-1. CredentialManagerモジュールをインストール
+   ```powershell
+   Install-Module -Name CredentialManager -Scope CurrentUser -Force
+   ```
+
+   #### 5-2. パスワードをWindows Credential Managerに保存
+   ```powershell
+   New-StoredCredential -Target "sqlcl-mydb" `
+     -UserName "YOUR_USERNAME" `
+     -Password "YOUR_PASSWORD" `
+     -Type Generic -Persist LocalMachine
+   ```
+
+   #### 5-3. プロファイルを作成
+   ```powershell
+   $profileContent = @"
+   MODE=userpass
+   CONNECT=YOUR_USERNAME
+   CONNECT_STRING=hostname:1521/SERVICE_NAME
+   PASSWORD_COMMAND=(Get-StoredCredential -Target 'sqlcl-mydb').GetNetworkCredential().Password
+   "@
+
+   $profileContent | Out-File "$env:USERPROFILE\.sqlcl-run\profiles\mydb.env" -Encoding UTF8
+   ```
+
+   #### 5-4. 接続テスト
+   ```powershell
+   sqlcl-run -Profile mydb -Sql "SELECT SYSDATE FROM DUAL" -Format json
+   ```
+
+**詳細なWindowsセットアップガイド**: [docs/sqlcl_windows_setup.md](docs/sqlcl_windows_setup.md)
+
+---
+
 ## ディレクトリ構成
 
 ```
 sqlcl-run/
 ├── README.md                    # このファイル
-├── install.sh                   # インストールスクリプト
+├── install.sh                   # インストールスクリプト (macOS/Linux)
+├── install.ps1                  # インストールスクリプト (Windows)
 ├── bin/
-│   └── sqlcl-run               # メインスクリプト
+│   ├── sqlcl-run               # メインスクリプト (bash)
+│   └── sqlcl-run.ps1           # メインスクリプト (PowerShell)
 ├── docs/
 │   ├── sqlcl-run_README.md                 # 詳細な使用方法
-│   ├── sqlcl_userpass_execution_plan.md    # セットアップガイド
+│   ├── sqlcl_userpass_execution_plan.md    # macOS セットアップガイド
+│   ├── sqlcl_windows_setup.md              # Windows セットアップガイド
 │   └── CURSOR_CUSTOM_COMMAND_SETUP.md      # Cursor連携ガイド
 ├── profiles-example/
-│   └── example.env             # プロファイル設定例
+│   ├── example.env             # プロファイル設定例 (macOS/Linux)
+│   └── example-windows.env     # プロファイル設定例 (Windows)
 └── .cursor/
     └── sqlcl_custom_command.md # Cursorカスタムコマンド定義
 ```
 
 ## 基本的な使い方
 
-### コマンド構文
+### macOS/Linux (bash)
+
+#### コマンド構文
 ```bash
 sqlcl-run --profile <profile_name> \
   [--sql '<SQL文>' | --file <SQLファイル>] \
@@ -100,13 +185,33 @@ sqlcl-run --profile <profile_name> \
   [--commit]
 ```
 
-### 使用例
+#### 使用例
 
-#### 1. シンプルなSELECT
+##### 1. シンプルなSELECT
 ```bash
 sqlcl-run --profile mydb \
   --sql 'SELECT COUNT(*) FROM employees' \
   --format json
+```
+
+### Windows (PowerShell)
+
+#### コマンド構文
+```powershell
+sqlcl-run -Profile <profile_name> `
+  [-Sql '<SQL文>' | -File <SQLファイル>] `
+  [-Bind <name:type=value> ...] `
+  [-Format json|csv] `
+  [-Commit]
+```
+
+#### 使用例
+
+##### 1. シンプルなSELECT
+```powershell
+sqlcl-run -Profile mydb `
+  -Sql "SELECT COUNT(*) FROM employees" `
+  -Format json
 ```
 
 #### 2. バインド変数を使用
