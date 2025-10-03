@@ -12,6 +12,8 @@ CursorのAIエージェントがOracle Databaseに安全にアクセスできる
 .cursor/sqlcl_custom_command.md
 ```
 
+これを、`.cursor/commands/sqlcl_custom_command.md` に配置してください。
+
 ### 2. Cursorでの使用方法
 
 #### Step 1: Cursorを開く
@@ -21,7 +23,7 @@ CursorのAIエージェントがOracle Databaseに安全にアクセスできる
 Cursorのチャット画面で、以下のように入力します：
 
 ```
-@sqlcl-query M_IRテーブルの件数を教えて
+/sqlcl_custom_command M_IRテーブルの件数を教えて
 ```
 
 または、AIに自然言語で指示：
@@ -62,7 +64,7 @@ AIは以下の情報を提示します：
 ### 例1: シンプルなデータ取得
 **あなた**:
 ```
-@sqlcl-query M_IRテーブルの全レコード数を教えて
+/sqlcl_custom_command M_IRテーブルの全レコード数を教えて
 ```
 
 **AI**:

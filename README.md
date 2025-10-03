@@ -51,7 +51,7 @@
    # zshの場合
    echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc
    source ~/.zshrc
-
+   
    # bashの場合
    echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bash_profile
    source ~/.bash_profile
@@ -75,7 +75,7 @@
    CONNECT_STRING='hostname:1521/SERVICE_NAME'
    PASSWORD_COMMAND='security find-generic-password -s sqlcl-mydb -w'
    EOF
-
+   
    chmod 600 ~/.sqlcl-run/profiles/mydb.env
    ```
 
@@ -137,7 +137,7 @@
    CONNECT_STRING=hostname:1521/SERVICE_NAME
    PASSWORD_COMMAND=(Get-StoredCredential -Target 'sqlcl-mydb').GetNetworkCredential().Password
    "@
-
+   
    $profileContent | Out-File "$env:USERPROFILE\.sqlcl-run\profiles\mydb.env" -Encoding UTF8
    ```
 
@@ -162,7 +162,6 @@ sqlcl-run/
 │   └── sqlcl-run.ps1           # メインスクリプト (PowerShell)
 ├── docs/
 │   ├── sqlcl-run_README.md                 # 詳細な使用方法
-│   ├── sqlcl_userpass_execution_plan.md    # macOS セットアップガイド
 │   ├── sqlcl_windows_setup.md              # Windows セットアップガイド
 │   └── CURSOR_CUSTOM_COMMAND_SETUP.md      # Cursor連携ガイド
 ├── profiles-example/
