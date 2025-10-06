@@ -255,7 +255,7 @@ AIエージェントからデータベースを操作できるカスタムコマ
 
 3. **Cursorで使用**
    ```
-   @sqlcl-query テーブルの件数を教えて
+   /sqlcl_custom_command テーブルの件数を教えて
    ```
 
 詳細は `docs/CURSOR_CUSTOM_COMMAND_SETUP.md` を参照してください。

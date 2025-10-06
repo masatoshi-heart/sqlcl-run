@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+usage() {
+  echo "Usage: sqlcl-run --profile <name> [--sql '<stmt>' | --file path.sql] [--bind name:type=value ...] [--format json|csv] [--commit]"
+  exit 2
+}
+
+PROFILE=""; SQL_INPUT=""; SQL_FILE=""; FORMAT="json"; COMMIT=false
+declare -a BINDS=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile) PROFILE="${2:-}"; shift 2;;
+    --sql) SQL_INPUT="${2:-}"; shift 2;;
+    --file) SQL_FILE="${2:-}"; shift 2;;
+    --bind) BINDS+=("${2:-}"); shift 2;;
+    --format) FORMAT="${2:-}"; shift 2;;
+    --commit) COMMIT=true; shift;;
+    -h|--help) usage;;
+    *) echo "Unknown arg: $1" >&2; usage;;
+  esac
+done
+
+[ -z "$PROFILE" ] && { echo "Missing --profile" >&2; usage; }
+[ -z "$SQL_INPUT" ] && [ -z "$SQL_FILE" ] && { echo "Provide --sql or --file" >&2; usage; }
+
+PROFILE_FILE="${HOME}/.sqlcl-run/profiles/${PROFILE}.env"
+[ -f "$PROFILE_FILE" ] || { echo "Profile not found: $PROFILE_FILE" >&2; exit 2; }
+# shellcheck disable=SC1090
+. "$PROFILE_FILE"
+
+if [ "${MODE:-wallet}" = "wallet" ]; then
+  : "${TNS_ALIAS:?TNS_ALIAS required}"
+  [ -n "${SQLNET_ORA_DIR:-}" ] && export TNS_ADMIN="$SQLNET_ORA_DIR"
+  CONNECT_CMD="conn /@${TNS_ALIAS}"
+elif [ "$MODE" = "userpass" ]; then
+  : "${CONNECT:?CONNECT required}"
+  if [ -n "${PASSWORD_COMMAND:-}" ]; then
+    PASSWORD="$(eval "$PASSWORD_COMMAND")"
+  elif [ -n "${PASSWORD:-}" ]; then
+    PASSWORD="$PASSWORD"
+  else
+    echo "Password source not provided (PASSWORD_COMMAND or PASSWORD)" >&2
+    exit 2
+  fi
+  # パスワードをコマンドラインに出さず一時ファイル内のみで使用
+  if [ -n "${CONNECT_STRING:-}" ]; then
+    CONNECT_CMD="conn ${CONNECT}/\"${PASSWORD}\"@${CONNECT_STRING}"
+  else
+    CONNECT_CMD="conn ${CONNECT}/\"${PASSWORD}\""
+  fi
+else
+  echo "Invalid MODE: ${MODE:-}" >&2; exit 2
+fi
+
+TMP_SQL="$(mktemp -t sqlcl-run.XXXXXX.sql)"
+cleanup() {
+  # デバッグ用に一時ファイルをコピー
+  if [ "${DEBUG_SQLCL:-}" = "1" ]; then
+    cp "$TMP_SQL" /tmp/last-sqlcl-run.sql 2>/dev/null || true
+  fi
+  rm -f "$TMP_SQL"
+}
+trap cleanup EXIT
+
+{
+  echo "set echo off verify off feedback off heading on termout on pagesize 50000 linesize 32767 long 1000000 longchunksize 100000 trimout on trimspool on define off serveroutput on size unlimited"
+  echo "set sqlformat ${FORMAT}"
+  echo "whenever oserror exit 1"
+  echo "whenever sqlerror exit sql.sqlcode rollback"
+  echo "${CONNECT_CMD}"
+  # バインド安全割当（文字列は q'[]'、日付は明示フォーマット）
+  if [ ${#BINDS[@]} -gt 0 ]; then
+    for kv in "${BINDS[@]}"; do
+      name="${kv%%=*}"; rest="${kv#*=}"
+      type="${name#*:}"; name="${name%%:*}"
+      value="$rest"
+      case "$type" in
+        number)
+          echo "variable ${name} number"
+          echo "exec :${name} := ${value}"
+          ;;
+        string)
+          esc="$(printf "%s" "$value" | sed "s/]/]]/g")"
+          echo "variable ${name} varchar2(4000)"
+          echo "exec :${name} := q'[$esc]'"
+          ;;
+        date)
+          echo "variable ${name} date"
+          echo "exec :${name} := to_date('${value}','YYYY-MM-DD\"T\"HH24:MI:SS')"
+          ;;
+        timestamptz)
+          echo "variable ${name} timestamp with time zone"
+          echo "exec :${name} := to_timestamp_tz('${value}','YYYY-MM-DD\"T\"HH24:MI:SS.FF TZH:TZM')"
+          ;;
+        *)
+          echo "prompt Unsupported bind type: ${type}"; exit 2;;
+      esac
+    done
+  fi
+  if [ -n "$SQL_FILE" ]; then
+    echo "@\"$SQL_FILE\""
+  else
+    # SQLが既にセミコロンで終わっているか確認
+    if [[ "$SQL_INPUT" =~ \;[[:space:]]*$ ]]; then
+      printf "%s" "$SQL_INPUT"
+    else
+      printf "%s;" "$SQL_INPUT"
+    fi
+    echo ""  # 最後に改行を1つだけ追加
+  fi
+  $COMMIT && echo "commit" || echo "rollback"
+  echo "exit"
+} > "$TMP_SQL"
+
+: "${SQLCLI_BIN:=sql}"  # 必要なら SQLcl のパスを上書き
+"$SQLCLI_BIN" -S /nolog @"$TMP_SQL"
