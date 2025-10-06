@@ -186,11 +186,13 @@ if ($File) {
     $SqlScript += "`n@`"$File`"`n"
 }
 else {
+    # Remove newlines and normalize spaces
+    $SqlOneLine = $Sql -replace '\r?\n', ' ' -replace '\s+', ' '
     # Check if SQL ends with semicolon
-    if ($Sql -match ';\s*$') {
-        $SqlScript += "`n$Sql`n"
+    if ($SqlOneLine -match ';\s*$') {
+        $SqlScript += "`n$SqlOneLine`n"
     } else {
-        $SqlScript += "`n$Sql;`n"
+        $SqlScript += "`n$SqlOneLine;`n"
     }
 }
 
@@ -215,8 +217,8 @@ try {
         exit 1
     }
 
-    # Execute with -S (silent mode)
-    $result = & sql -S /nolog "@$TmpSql" 2>&1
+    # Execute with -S (silent mode) using stdin redirect
+    $result = Get-Content $TmpSql | & sql -S /nolog 2>&1
 
     # Output result
     $result | Write-Output

@@ -103,11 +103,13 @@ trap cleanup EXIT
   if [ -n "$SQL_FILE" ]; then
     echo "@\"$SQL_FILE\""
   else
+    # 改行を削除して1行にする
+    SQL_ONELINE="$(echo "$SQL_INPUT" | tr '\n' ' ' | sed 's/  */ /g')"
     # SQLが既にセミコロンで終わっているか確認
-    if [[ "$SQL_INPUT" =~ \;[[:space:]]*$ ]]; then
-      printf "%s\n" "$SQL_INPUT"
+    if [[ "$SQL_ONELINE" =~ \;[[:space:]]*$ ]]; then
+      printf "%s\n" "$SQL_ONELINE"
     else
-      printf "%s;\n" "$SQL_INPUT"
+      printf "%s;\n" "$SQL_ONELINE"
     fi
   fi
   $COMMIT && echo "commit" || echo "rollback"
@@ -115,4 +117,4 @@ trap cleanup EXIT
 } > "$TMP_SQL"
 
 : "${SQLCLI_BIN:=sql}"  # 必要なら SQLcl のパスを上書き
-"$SQLCLI_BIN" -S /nolog @"$TMP_SQL"
+"$SQLCLI_BIN" -S /nolog < "$TMP_SQL"
